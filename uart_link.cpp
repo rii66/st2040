@@ -15,6 +15,7 @@
 
 static char rxBuf[64];
 static uint8_t rxLen = 0;
+static bool rxDiscarding = false;  // Ignore the rest of an overlong line until LF.
 
 static bool masterDetected = false;
 static uint32_t lastMasterRx = 0;
@@ -120,16 +121,22 @@ void updateUartLink() {
         // Commands are line-delimited: LF ends a command; CR in CRLF is
         // removed by handleLine() before parsing.
         if (c == '\n') {
-            rxBuf[rxLen] = 0;
-            handleLine(rxBuf);
+            if (!rxDiscarding) {
+                rxBuf[rxLen] = 0;
+                handleLine(rxBuf);
+            }
             rxLen = 0;
+            rxDiscarding = false;
         }
-        else if (rxLen < sizeof(rxBuf) - 1) {
-            rxBuf[rxLen++] = c;
-        }
-        else {
-            // Discard an overlong/incomplete line and wait for the next LF.
-            rxLen = 0;
+        else if (!rxDiscarding) {
+            if (rxLen < sizeof(rxBuf) - 1) {
+                rxBuf[rxLen++] = c;
+            }
+            else {
+                // Do not parse a truncated command; discard until its LF arrives.
+                rxLen = 0;
+                rxDiscarding = true;
+            }
         }
     }
 
