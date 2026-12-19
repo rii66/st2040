@@ -112,9 +112,11 @@ void setPWM(int pwm) {
     );
     pwm_set_counter(heaterPwmSlice, 0);
 
-    // At counter = 0 the PWM output is HIGH (heater OFF).
-    gpio_set_function(PWM_PIN, GPIO_FUNC_PWM);
+    // Start the slice while the pin is still held HIGH in SIO mode.
+    // At counter = 0 the PWM output is HIGH (heater OFF); only then
+    // connect the running PWM signal to the driver input.
     pwm_set_enabled(heaterPwmSlice, true);
+    gpio_set_function(PWM_PIN, GPIO_FUNC_PWM);
 #else
     // Generic fallback for non-RP2040 builds. RP2040 is the target for
     // the 40 ms hardware-timed heater window above.
