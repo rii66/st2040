@@ -46,7 +46,9 @@
 #define PIN_HOTAIR_ADC       27    // physical 32 (ADC1)
 
 // ---- PWM / heater ----
-#define PWM_PIN              13    // bisa untuk fan atau heater
+// PWM_PIN is the solder-heater high-side driver input (active LOW).
+// Hot-air heater and fan keep their separate pins and control.
+#define PWM_PIN              13
 #define PIN_HEATER_AC        14
 #define PIN_FAN_PWM          15
 #define PIN_ZERO_CROSS       2
@@ -82,10 +84,10 @@
 
 #define OFFSET_TEMP_T12      0
 #define OFFSET_TEMP_C210     0
-#define OFFSET_TEMP_CUSTOM   0
 #define OFFSET_ADC_T12       0
 #define OFFSET_ADC_C210      0
-#define OFFSET_ADC_CUSTOM    0
+#define OFFSET_TEMP_CUSTOM   0
+#define OFFSET_ADC_CUSTOM   0
 
 #define ADC_NO_TIP           150
 #define ADC_NO_TIP_PTC       4000
@@ -94,6 +96,14 @@
 #define ADC_CUSTOM_MIN       700
 #define ADC_CUSTOM_MAX       1515
 
+// ---- Solder heater: Wagiminator-style time-proportional control ----
+// One control window every 40 ms (25 Hz). The gate driver is active LOW:
+// HIGH = heater OFF / charge-pump recharge, LOW = heater ON.
+#define HEATER_PERIOD_MS     40
+#define HEATER_SETTLE_US     1000
+#define HEATER_GUARD_US      250
+
+// Keep the existing high-frequency setting for hot-air/fan PWM.
 #define PWM_FREQ             20000
 #define PWM_RES              8
 #define PWM_MAX_VAL          255
