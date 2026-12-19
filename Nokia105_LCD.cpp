@@ -3,7 +3,9 @@
 #include <string.h>
 
 // ============================================================
-// PIO 9-bit SPI TX (3-wire) - shared RST + CS timing
+// PIO0 9-bit serial TX (SPI-like, 3-wire):
+// GP19 = data out, GP18 = clock (side-set); CS is controlled by GPIO.
+// One PIO0 state machine/program is shared by both LCD instances; each has its own CS.
 // Native canvas: 128 x 160, X_OFFSET=2
 // ============================================================
 
