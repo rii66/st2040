@@ -21,7 +21,7 @@ static uint32_t lastMasterRx = 0;
 static const uint32_t MASTER_TIMEOUT_MS = 5000;
 
 static void sendStatus() {
-    LINK.printf("OK,%d,%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d\\n",
+    LINK.printf("OK,%d,%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d\n",
         (int)activeStation, currentTemp, targetTemp, pwmOut, tipError ? 1 : 0,
         (unsigned)airGetTemp(), (unsigned)airGetTargetTemp(), (unsigned)airGetFan(),
         airIsOn() ? 1 : 0, airHasAC() ? 1 : 0, boostMode ? 1 : 0, sleeping ? 1 : 0);
@@ -41,7 +41,7 @@ static void handleLine(char *line) {
     // Accept LF and CRLF line endings. LF terminates the command in updateUartLink();
     // strip the optional CR so it does not become part of the command text.
     for (char *p = line; *p; p++) {
-        if (*p == '\\r') {
+        if (*p == '\r') {
             *p = 0;
             break;
         }
@@ -119,7 +119,7 @@ void updateUartLink() {
 
         // Commands are line-delimited: LF ends a command; CR in CRLF is
         // removed by handleLine() before parsing.
-        if (c == '\\n') {
+        if (c == '\n') {
             rxBuf[rxLen] = 0;
             handleLine(rxBuf);
             rxLen = 0;
