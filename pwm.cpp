@@ -4,41 +4,48 @@
 #include "GlobalState.h"
 
 #if defined(ARDUINO_ARCH_RP2040)
+#include <hardware/clocks.h>
 #include <hardware/gpio.h>
-#include <pico/time.h>
+#include <hardware/pwm.h>
 
-static volatile alarm_id_t heaterOffAlarm = 0;
-
-// Runs from the RP2040 alarm interrupt. HIGH is the safe/OFF state for
-// the Wagiminator-style high-side N-MOSFET charge-pump driver.
-static int64_t heaterOffCallback(alarm_id_t id, void *user_data) {
-    (void)id;
-    (void)user_data;
-
-    gpio_put(PWM_PIN, true);
-    heaterOffAlarm = 0;
-    return 0; // one-shot alarm
-}
-
-static void cancelHeaterOffAlarm() {
-    const alarm_id_t alarm = heaterOffAlarm;
-    if (alarm != 0) {
-        cancel_alarm(alarm);
-        heaterOffAlarm = 0;
-    }
-}
+static uint heaterPwmSlice = 0;
+static uint heaterPwmChannel = 0;
+static uint32_t heaterPwmWindowUs = 0;
+static bool heaterPwmReady = false;
 #endif
 
 void initPWM() {
-    // Preload the OFF level before enabling the output to reduce startup glitches.
+    // Preload the active-LOW driver to OFF before enabling the output.
     digitalWrite(PWM_PIN, HIGH);
     pinMode(PWM_PIN, OUTPUT);
     digitalWrite(PWM_PIN, HIGH);
 
 #if defined(ARDUINO_ARCH_RP2040)
-    gpio_put(PWM_PIN, true);
-#else
-    analogWriteRange(PWM_MAX_VAL);
+    heaterPwmSlice = pwm_gpio_to_slice_num(PWM_PIN);
+    heaterPwmChannel = pwm_gpio_to_channel(PWM_PIN);
+
+    // The measurement/settling phase is performed with the heater OFF.
+    // The remaining hardware-PWM window starts after that phase.
+    heaterPwmWindowUs =
+        (HEATER_PERIOD_MS * 1000UL) - HEATER_SETTLE_US;
+
+    pwm_config cfg = pwm_get_default_config();
+
+    // 1 MHz counter: one PWM count equals one microsecond.
+    const float divider = (float)clock_get_hz(clk_sys) / 1000000.0f;
+    pwm_config_set_clkdiv(&cfg, divider);
+    pwm_config_set_wrap(&cfg, (uint16_t)(heaterPwmWindowUs - 1));
+
+    // Keep the slice stopped until a non-zero heater command arrives.
+    pwm_init(heaterPwmSlice, &cfg, false);
+    pwm_set_chan_level(
+        heaterPwmSlice,
+        heaterPwmChannel,
+        (uint16_t)heaterPwmWindowUs
+    );
+    pwm_set_counter(heaterPwmSlice, 0);
+
+    heaterPwmReady = true;
 #endif
 
     pwmOut = 0;
@@ -47,8 +54,14 @@ void initPWM() {
 
 void heaterOff() {
 #if defined(ARDUINO_ARCH_RP2040)
-    cancelHeaterOffAlarm();
-    gpio_put(PWM_PIN, true);   // HIGH = OFF
+    // Preload the SIO output latch HIGH, then disconnect PWM immediately.
+    gpio_put(PWM_PIN, true);
+    gpio_set_function(PWM_PIN, GPIO_FUNC_SIO);
+    gpio_set_dir(PWM_PIN, GPIO_OUT);
+
+    if (heaterPwmReady) {
+        pwm_set_enabled(heaterPwmSlice, false);
+    }
 #else
     analogWrite(PWM_PIN, PWM_MAX_VAL);
 #endif
@@ -73,25 +86,38 @@ void setPWM(int pwm) {
     }
 
 #if defined(ARDUINO_ARCH_RP2040)
-    // The control update has already held the heater OFF while the ADC settled.
-    // Reserve the settling interval and a small guard before the next 40 ms cycle.
-    const uint32_t maxOnUs =
-        (HEATER_PERIOD_MS * 1000UL) - HEATER_SETTLE_US - HEATER_GUARD_US;
+    if (!heaterPwmReady || heaterPwmWindowUs <= HEATER_GUARD_US) {
+        heaterOff();
+        return;
+    }
+
+    // Wagiminator-style active-LOW burst:
+    //   initial HIGH = OFF / charge-pump recharge
+    //   then LOW      = ON for the calculated time
+    //   PWM wrap      = hardware returns the output HIGH / OFF
+    //
+    // The slice is stopped while updating CC, so the new compare value
+    // is latched immediately rather than waiting for a later PWM wrap.
+    heaterOff();
+
+    const uint32_t maxOnUs = heaterPwmWindowUs - HEATER_GUARD_US;
     const uint32_t onUs =
         (maxOnUs * (uint32_t)pwmOut + (PWM_MAX_VAL / 2)) / PWM_MAX_VAL;
+    const uint32_t offUs = heaterPwmWindowUs - onUs;
 
-    cancelHeaterOffAlarm();
+    pwm_set_chan_level(
+        heaterPwmSlice,
+        heaterPwmChannel,
+        (uint16_t)offUs
+    );
+    pwm_set_counter(heaterPwmSlice, 0);
 
-    gpio_put(PWM_PIN, false);  // LOW = ON
-    heaterOffAlarm = add_alarm_in_us(onUs, heaterOffCallback, nullptr, true);
-
-    // Fail safe: if the one-shot alarm cannot be allocated, turn the heater off.
-    if (heaterOffAlarm == 0) {
-        gpio_put(PWM_PIN, true);
-    }
+    // At counter = 0 the PWM output is HIGH (heater OFF).
+    gpio_set_function(PWM_PIN, GPIO_FUNC_PWM);
+    pwm_set_enabled(heaterPwmSlice, true);
 #else
-    // Generic fallback. RP2040 is the validated target for the 40 ms alarm path.
-    // Active-LOW output reserves a small OFF slice at the end of each PWM period.
+    // Generic fallback for non-RP2040 builds. RP2040 is the target for
+    // the 40 ms hardware-timed heater window above.
     const uint32_t maxOn = PWM_MAX_VAL - 8;
     const uint32_t on = (maxOn * (uint32_t)pwmOut) / PWM_MAX_VAL;
     analogWrite(PWM_PIN, PWM_MAX_VAL - on);
@@ -99,8 +125,8 @@ void setPWM(int pwm) {
 }
 
 void startTempRead() {
-    // Force the high-side switch OFF so the charge pump can recharge and the
-    // analog front-end can settle before the shared ADC value is sampled.
+    // Force HIGH/OFF and hold it while the analog front-end settles.
+    // setPWM() starts the next hardware-timed heater pulse after sampling.
     heaterOff();
     delayMicroseconds(HEATER_SETTLE_US);
 }
