@@ -6,7 +6,9 @@
 #include "motion.h"
 
 #if defined(ARDUINO_ARCH_RP2040)
-  #define LINK Serial2
+  // Arduino-Pico: Serial1 = UART0, valid on GP0 (TX) / GP1 (RX).
+  // Serial remains USB CDC for debugging; Serial2 is UART1 (GP8/GP9).
+  #define LINK Serial1
 #else
   #define LINK Serial
 #endif
@@ -19,7 +21,7 @@ static uint32_t lastMasterRx = 0;
 static const uint32_t MASTER_TIMEOUT_MS = 5000;
 
 static void sendStatus() {
-    LINK.printf("OK,%d,%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d\n",
+    LINK.printf("OK,%d,%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d\\n",
         (int)activeStation, currentTemp, targetTemp, pwmOut, tipError ? 1 : 0,
         (unsigned)airGetTemp(), (unsigned)airGetTargetTemp(), (unsigned)airGetFan(),
         airIsOn() ? 1 : 0, airHasAC() ? 1 : 0, boostMode ? 1 : 0, sleeping ? 1 : 0);
@@ -36,8 +38,10 @@ static void markMasterActivity() {
 }
 
 static void handleLine(char *line) {
+    // Accept LF and CRLF line endings. LF terminates the command in updateUartLink();
+    // strip the optional CR so it does not become part of the command text.
     for (char *p = line; *p; p++) {
-        if (*p == '\r') {
+        if (*p == '\\r') {
             *p = 0;
             break;
         }
@@ -99,6 +103,7 @@ static void handleLine(char *line) {
 
 void initUartLink() {
 #if defined(ARDUINO_ARCH_RP2040)
+    // Keep the existing GPIO mapping: GP0 = TX, GP1 = RX.
     LINK.setTX(PIN_UART_TX);
     LINK.setRX(PIN_UART_RX);
 #endif
@@ -112,7 +117,9 @@ void updateUartLink() {
     while (LINK.available()) {
         char c = (char)LINK.read();
 
-        if (c == '\n') {
+        // Commands are line-delimited: LF ends a command; CR in CRLF is
+        // removed by handleLine() before parsing.
+        if (c == '\\n') {
             rxBuf[rxLen] = 0;
             handleLine(rxBuf);
             rxLen = 0;
@@ -121,6 +128,7 @@ void updateUartLink() {
             rxBuf[rxLen++] = c;
         }
         else {
+            // Discard an overlong/incomplete line and wait for the next LF.
             rxLen = 0;
         }
     }
