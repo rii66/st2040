@@ -8,9 +8,10 @@
 #include "hardware/clocks.h"
 
 // ============================================================
-//  Nokia 105 LCD - Full PIO 9-bit SPI for RP2040
+//  Nokia 105 LCD - RP2040 PIO0 9-bit serial bus (SPI-like)
+//  GP19 = data out, GP18 = clock; CS lines are controlled by GPIO.
 //  Native: 128 x 160 portrait, X_OFFSET=2
-//  Dual ready (1 SM shared bus + separate CS)
+//  Dual display: one shared PIO state machine/bus + separate CS per LCD.
 // ============================================================
 
 #ifndef NOKIA105_WIDTH
