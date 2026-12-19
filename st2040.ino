@@ -1,6 +1,6 @@
 /**
  * Dioscuri SLAVE — RP2040
- * 
+ *
  * master ESP opsional via UART
  */
 #include <Arduino.h>
@@ -30,7 +30,7 @@
 
 #define STATUS_LED 25
 
-static const uint32_t CONTROL_MS = 50;
+static const uint32_t CONTROL_MS = HEATER_PERIOD_MS;
 static uint32_t lastControl = 0;
 
 void setup() {
@@ -50,8 +50,8 @@ void setup() {
 
     storage.begin();
     monitorBoot(F("Storage"));
-    
-    adcDmaBegin();        
+
+    adcDmaBegin();
     monitorBoot(F("ADC DMA continuous"));
 
     storage.loadSettings();
@@ -159,7 +159,7 @@ void loop() {
 
     storage.tick();
     updateLcdTemps();
-    drawUI();           
+    drawUI();
 
     monitorInput(enc1Delta, airDelta);
     monitorRuntime();
