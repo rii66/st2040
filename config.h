@@ -5,22 +5,24 @@
 #include <stdint.h>
 
 // ============================================================
-// Dioscuri SLAVE — RP2040 
-// Master ESP / WiFi / Web via UART 
-// Port dari Dioscurios V1 —
+// Dioscuri SLAVE — RP2040
+// Master ESP / WiFi / Web via UART
+// Port dari Dioscurios V1
 // ============================================================
 
-// ---- UART ---- (debug / serial)
-#define PIN_UART_TX          0     // GP0
-#define PIN_UART_RX          1     // GP1
+// ---- UART hardware link to ESP ----
+// Arduino-Pico uses Serial1 (UART0) on GP0/GP1; Serial is USB CDC debug.
+#define PIN_UART_TX          0     // GP0 / UART0 TX
+#define PIN_UART_RX          1     // GP1 / UART0 RX
 #define UART_BAUD            115200
 
-// ---- DISPLAY (Nokia 105 dual - SPI0) ----
-#define PIN_LCD_SCK          18    // SPI0 SCK
-#define PIN_LCD_SDA          19    // SPI0 MOSI (TX)
-#define PIN_LCD_CS1          16
-#define PIN_LCD_CS2          17
-#define PIN_LCD_RESET        20
+// ---- DISPLAY (dual Nokia 105 - PIO0 9-bit serial bus) ----
+// PIO0 drives shared LCD data/clock; each LCD has its own CS.
+#define PIN_LCD_SCK          18    // GP18 / PIO serial clock
+#define PIN_LCD_SDA          19    // GP19 / PIO serial data out
+#define PIN_LCD_CS1          16    // LCD 1 chip select (GPIO)
+#define PIN_LCD_CS2          17    // LCD 2 chip select (GPIO)
+#define PIN_LCD_RESET        20    // Shared LCD reset
 
 // ---- OLED I2C 0.96" ----
 #define PIN_OLED_SDA         4     // I2C0 SDA
@@ -60,7 +62,7 @@
 #define PID_KI_C210          0.10f
 #define PID_KD_C210          1.4f
 #define PID_KP_CUSTOM        3.0f
-#define PID_KI_CUSTOM        0.11f
+#define PID_KI_CUSTOM       0.11f
 #define PID_KD_CUSTOM        1.6f
 
 // ---- Temp limits (single source) ----
