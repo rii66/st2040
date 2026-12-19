@@ -15,7 +15,7 @@
 #if defined(ARDUINO_ARCH_RP2040)
 const uint8_t  ADC_SAMPLE_COUNT     = 16;
 const uint16_t ADC_SAMPLE_DELAY_US  = 120;
-const uint16_t SETTLING_DELAY_US    = 230;
+const uint16_t SETTLING_DELAY_US    = HEATER_SETTLE_US;
 #else
 const uint8_t  ADC_SAMPLE_COUNT     = 24;
 const uint16_t ADC_SAMPLE_DELAY_US  = 40;
@@ -50,9 +50,9 @@ uint16_t getAverageADC() {
     return (uint16_t)(totalRawAdc / ADC_SAMPLE_COUNT);
 }
 */
-// Hapus / Ganti Dma
+// ADC DMA continuously samples the selected analog front-end on GP26.
 uint16_t getAverageADC() {
-    return adcGetTip();     // langsung ambil yang sudah di-average DMA
+    return adcGetTip();     // return the latest averaged DMA block
 }
 
 //====================================================================//
@@ -96,18 +96,20 @@ void handleSafety() {
 static int filteredTemp = -1;
 
 int readTemp() {
+    // startTempRead() leaves the heater OFF. Do not re-enable it here:
+    // updatePID() must calculate the new duty before the next heater pulse.
     startTempRead();
-    uint16_t rawAdc = getAverageADC();
-    endTempRead();
 
+    uint16_t rawAdc = getAverageADC();
     int t = adcToTemp(rawAdc);
 
-    // EMA sederhana (alpha \~0.3)
+    // EMA sederhana (alpha ~0.2)
     if (filteredTemp < 0) filteredTemp = t;
-    else filteredTemp = (filteredTemp * 8 + t * 2) / 10; //80% 
+    else filteredTemp = (filteredTemp * 8 + t * 2) / 10; // 80%
 
     return filteredTemp;
 }
+
 //====================================================================//
 // PID UPDATE
 //====================================================================//
