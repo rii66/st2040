@@ -10,6 +10,7 @@
 #include "AirPid.h"
 #include "AirCal.h"
 #include "storage.h"
+#include "HumanSafetyRelay.h"
 
 class HotGun {
 public:
@@ -21,6 +22,7 @@ public:
   };
 
   void begin() {
+    relay.begin();
     zc.begin();
     fan.begin();
     temp.begin();
@@ -65,24 +67,29 @@ public:
     float current_adc = temp.average();
     float current_c = calib.toCelsius(current_adc);
     float dt = 0.1f;
+    const bool handleValid = (current_adc >= 5 && current_adc <= 3800);
+
+    // Handle fault while heating: remove gate command and relay power immediately.
+    if ((mode == MODE_ON || mode == MODE_FIXED) && !handleValid) {
+      zc.setPower(0);
+      relay.emergencyOff();
+      over_heat = true;
+      mode = MODE_COOLING;
+    }
+
+    // Relay sequencing is deliberately outside the zero-cross ISR.
+    relay.update(handleValid, fan.isRunning(), zc.hasAC());
 
     switch (mode) {
       case MODE_ON:
-        // Fan wajib saat heater
-        if (!fan.isRunning()) {
+        // Heater remains inhibited until fan delay, relay and ZC checks pass.
+        if (!relay.readyToHeat()) {
           zc.setPower(0);
           break;
         }
-        // Zero-cross / AC hilang
-        if (!zc.hasAC()) {
+        // Existing fan and zero-cross interlocks remain in force.
+        if (!fan.isRunning() || !zc.hasAC()) {
           zc.setPower(0);
-          break;
-        }
-        // Sensor ADC saturasi / short
-        if (current_adc > 3800 || current_adc < 5) {
-          mode = MODE_COOLING;
-          zc.setPower(0);
-          over_heat = true;
           break;
         }
         over_heat = false;
@@ -93,8 +100,11 @@ public:
         break;
 
       case MODE_FIXED:
-        if (fan.isRunning() && zc.hasAC()) zc.setPower(fixed_power);
-        else zc.setPower(0);
+        if (relay.readyToHeat() && fan.isRunning() && zc.hasAC()) {
+          zc.setPower(fixed_power);
+        } else {
+          zc.setPower(0);
+        }
         break;
 
       case MODE_COOLING:
@@ -149,11 +159,17 @@ public:
         }
 
         fan.setSpeed(fan_speed);
+        relay.requestOn();
+        zc.setPower(0);
         pid.reset();
       }
     } else {
       if (mode == MODE_ON || mode == MODE_FIXED) {
+        // Stop burst-fire first; relay opens after a short triac commutation margin.
+        zc.setPower(0);
+        relay.requestOff();
         mode = temp.isCold() ? MODE_OFF : MODE_COOLING;
+        if (mode == MODE_OFF) fan.off();
       }
     }
   }
@@ -161,7 +177,10 @@ public:
   void setFixedPower(uint8_t p) {
     fixed_power = constrain(p, 0, HEATER_MAX_POWER);
     mode = MODE_FIXED;
+    if (fan_speed < FAN_MIN_SPEED) fan_speed = FAN_MIN_SPEED;
     fan.setSpeed(fan_speed);
+    relay.requestOn();
+    zc.setPower(0);
   }
 
   // ======================== Kalibrasi ========================
@@ -196,6 +215,7 @@ public:
   }
 
 private:
+  HumanSafetyRelay relay{PIN_HOTAIR_RELAY};
   ZeroCross       zc;
   Fan             fan;
   Temperature     temp;
