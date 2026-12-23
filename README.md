@@ -1,2 +1,2 @@
 V1.1
-esp to rasp
+esp32 to Raspberry 
