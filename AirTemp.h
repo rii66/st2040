@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "config.h"
+#include "adc_dma.h"
 
 class Temperature {
 public:
