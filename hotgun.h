@@ -70,6 +70,9 @@ public:
       mode = MODE_COOLING;
     }
 
+    // Run relay timing at the normal HotGun loop rate, independent of PID cadence.
+    relay.update(handleValid, fan.isRunning(), zc.hasAC());
+
     uint32_t now = millis();
     if (now - last_update < 100) return;
     last_update = now;
@@ -77,9 +80,6 @@ public:
     float current_adc = temp.average();
     float current_c = calib.toCelsius(current_adc);
     float dt = 0.1f;
-
-    // Relay sequencing is deliberately outside the zero-cross ISR.
-    relay.update(handleValid, fan.isRunning(), zc.hasAC());
 
     switch (mode) {
       case MODE_ON:
