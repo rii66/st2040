@@ -60,6 +60,16 @@ public:
       // Keep the sampling history consistent even when line activity is low.
     }
 
+    // Check handle validity on every HotGun update, not only on the 100 ms PID tick.
+    const float liveAdc = temp.average();
+    const bool handleValid = (liveAdc >= 5 && liveAdc <= 3800);
+    if ((mode == MODE_ON || mode == MODE_FIXED) && !handleValid) {
+      zc.setPower(0);
+      relay.emergencyOff();
+      over_heat = true;
+      mode = MODE_COOLING;
+    }
+
     uint32_t now = millis();
     if (now - last_update < 100) return;
     last_update = now;
@@ -67,15 +77,6 @@ public:
     float current_adc = temp.average();
     float current_c = calib.toCelsius(current_adc);
     float dt = 0.1f;
-    const bool handleValid = (current_adc >= 5 && current_adc <= 3800);
-
-    // Handle fault while heating: remove gate command and relay power immediately.
-    if ((mode == MODE_ON || mode == MODE_FIXED) && !handleValid) {
-      zc.setPower(0);
-      relay.emergencyOff();
-      over_heat = true;
-      mode = MODE_COOLING;
-    }
 
     // Relay sequencing is deliberately outside the zero-cross ISR.
     relay.update(handleValid, fan.isRunning(), zc.hasAC());
