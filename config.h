@@ -53,8 +53,9 @@
 #define PIN_FAN_PWM          15
 #define PIN_ZERO_CROSS       2
 
-// ---- Buzzer / future relay ----
+// ---- Buzzer / Hot-Air human-safety relay ----
 #define BUZZER_PIN           3
+#define PIN_HOTAIR_RELAY     6     // GP6 -> EL817 input / isolated dual-relay driver
 
 // ---- PID defaults ----
 #define PID_KP_T12           3.2f
