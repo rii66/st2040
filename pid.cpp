@@ -50,9 +50,16 @@ uint16_t getAverageADC() {
     return (uint16_t)(totalRawAdc / ADC_SAMPLE_COUNT);
 }
 */
-// ADC DMA continuously samples the selected analog front-end on GP26.
+// ADC DMA continuously captures all three channels.
+// Wait for a fully post-settling block before reading the solder-tip ADC.
 uint16_t getAverageADC() {
-    return adcGetTip();     // return the latest averaged DMA block
+    if (!adcWaitForFreshBuffer(5000UL)) {
+        // Never run the heater using a stale temperature sample.
+        tipError = true;
+        return 0;
+    }
+
+    return adcGetTip();
 }
 
 //====================================================================//
